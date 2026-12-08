@@ -1,0 +1,66 @@
+IMPORTS [
+    "stdio.so"
+]
+
+fun (void) test (str string) {
+    stdio::print(string);
+}
+
+fun (void) test2 (str string, int num) {
+
+}
+
+ALIAS stdio = "libc.so";
+
+fun (int) main () {
+    stdio::print("Hello, World!");
+
+    # void z = 0; # void can not store values
+    # void z = 1;
+    
+    int a = 2; int g = 5;
+    str b = "b";
+    float pi = 3.141;
+    bool g = true;
+
+    if (g) {
+        stdio::print("G is equal to true");
+    } else {
+        stdio::print("G is equal to false");
+    }
+
+    while (g) {
+        # loop
+
+        ##
+        multi
+        line
+        Comments
+        ##
+        stdio::print("Loop.");
+
+        if (a == 15) {
+            stdio::print("Breaking");
+            break;
+        }
+        a = a + 1;
+    }
+
+    while (a > 5) {
+        a++;
+    }
+    
+    ##
+    int i = 5;
+    a = 0;
+    while (true) {
+        i + a;
+    }
+    ##
+
+    test("2. Hello, World!");
+
+    float a = 6.969;
+
+    stdio::end(0);
+}

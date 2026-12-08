@@ -1,0 +1,11 @@
+_start:
+    ; initialization of code prelude
+    
+main:
+    ; main entry stuff
+    jmp _end ; jump to then end procedure
+
+_end:
+    ; dl_close
+    ; ...
+    exit(EXIT_SUCCESS)

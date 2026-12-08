@@ -1,0 +1,5 @@
+IMPORTS [ "stdio.so" ]
+fun (int) main () {
+    stdio::print("Hello, from WAS!");
+    return 0;
+}

@@ -1,0 +1,50 @@
+block 1 test:
+  0000  MOV         %v1, $string
+  0001  PUSH        %v1
+  0002  CALL        %v2, $libc.so::print, #1
+
+block 2 test2:
+
+block 3 main:
+  0000  PUSH        str("Hello, World!")
+  0001  CALL        %v3, $libc.so::print, #1
+  0002  MOV         $a, #2
+  0003  MOV         $g, #5
+  0004  MOV         $b, str("b")
+  0005  MOV         $pi, 3.141
+  0006  MOV         $g, #1
+  0007  TEST        $g
+  0008  JZ          @12
+  0009  PUSH        str("G is equal to true")
+  0010  CALL        %v4, $libc.so::print, #1
+  0011  JMP         @14
+  0012  PUSH        str("G is equal to false")
+  0013  CALL        %v5, $libc.so::print, #1
+  0014  TEST        $g
+  0015  JZ          @26
+  0016  PUSH        str("Loop.")
+  0017  CALL        %v6, $libc.so::print, #1
+  0018  CMP         $a, #15
+  0019  JNE         @23
+  0020  PUSH        str("Breaking")
+  0021  CALL        %v7, $libc.so::print, #1
+  0022  JMP         @26
+  0023  ADD         %v8, $a, #1
+  0024  MOV         $a, %v8
+  0025  JMP         @14
+  0026  CMP         $a, #5
+  0027  JL          @31
+  0028  MOV         %v9, $a
+  0029  ADD         $a, $a, #1
+  0030  JMP         @26
+  0031  PUSH        str("2. Hello, World!")
+  0032  CALL        %v10, $test, #1
+  0033  MOV         $a, 6.9690000000000003
+  0034  CALL        %v11, $testicular::blow_up, #0
+  0035  PUSH        #0
+  0036  CALL        %v12, $libc.so::end, #1
+
+block 0 entry:
+  0000  LOAD_IMPORT str("stdio.so")
+  0001  CALL        $main, #0
+
