@@ -61,7 +61,7 @@ bool consume(Parser *p, TokenType expected, char* failmsg, Token *rettk) {
         .source_line = get_line(g_file->source_file, p->current.line),
         .source_file = g_file->source_file_name
     };
-    raise_error(err);
+    raise_error(err, 1);
     return false;
 }
 
@@ -73,7 +73,18 @@ void fail(Parser *p, char* failmsg) {
         .source_line = get_line(g_file->source_file, p->current.line),
         .source_file = g_file->source_file_name
     };
-    raise_error(err);
+    raise_error(err, 1);
+}
+
+void faill(Parser *p, char* failmsg) {
+    MSG err = {
+        .message = failmsg,
+        .line = p->current.line,
+        .column = p->current.column,
+        .source_line = get_line(g_file->source_file, p->current.line),
+        .source_file = g_file->source_file_name
+    };
+    raise_error(err, 0);
 }
 
 static Token scan(Parser *p) {
@@ -559,7 +570,7 @@ AstNode *parse_primary(Parser *p, AstNode *parent) {
         if (add_child_node(expression, operand) == NULL)
             return NULL;
     } else {
-        fail(p, "expected an expression");
+        faill(p, "expected an expression"); // faill throws error, but no return
         return NULL;
     }
 
@@ -649,6 +660,7 @@ bool parse_alias(Parser *p, AstNode* parent) {
     return true;
 }
 
+/* top functions - fun, imports, alias, variables, expressions */
 bool parse_top(Parser *par, Token tk, AstNode* parent) {
     switch (tk.type) {
         case TOKEN_FUN:
@@ -666,6 +678,8 @@ bool parse_top(Parser *par, Token tk, AstNode* parent) {
         default:;
             if (is_type(tk.type))
                 return parse_variable(par, parent);
+            if (parse_statement(par, parent))
+                return true;
             fail(par, "expected top functions");
             return false;
     }

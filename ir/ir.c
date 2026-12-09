@@ -54,7 +54,7 @@ static void fail(AstNode* at, char* message) {
         .line = at->token.line,
         .source_line = get_line(g_file->source_file, at->token.line)
     };
-    raise_error(err);
+    raise_error(err, 1);
 }
 
 static bool climb_ast(AstNode* root, IRProgram* prog, IRBlock* startup);
@@ -953,28 +953,25 @@ IRProgram* generate_ir(AstNode* AST) {
             break;
         }
     }
-    if (main_function == NULL) {
-        kill_block(&entry_block);
-        kill_program(prog);
-        free(prog);
-        fail(AST, "main function not found");
-        return NULL;
-    }
 
     // Start the program by calling main.
-    IRInstruction instr = {
-        .opcode = IR_OP_CALL,
-        .dst = ir_operand_none(),
-        .lhs = ir_operand_symbol(main_function->name.start,
-                                 main_function->name.length),
-        .rhs = ir_operand_immediate(0)
-    };
-    if (append_instr(&entry_block, &instr) != 0) {
-        kill_block(&entry_block);
-        kill_program(prog);
-        free(prog);
-        fail(AST, "failed to append main call to entry block");
-        return NULL;
+    if (main_function != NULL) {
+        IRInstruction instr = {
+            .opcode = IR_OP_CALL,
+            .dst = ir_operand_none(),
+            .lhs = ir_operand_symbol(main_function->name.start,
+                                    main_function->name.length),
+            .rhs = ir_operand_immediate(0)
+        };
+        if (append_instr(&entry_block, &instr) != 0) {
+            kill_block(&entry_block);
+            kill_program(prog);
+            free(prog);
+            fail(AST, "failed to append main call to entry block");
+            return NULL;
+        }
+    } else {
+        warn(AST->child_node[0], "no main function.");
     }
 
     entry_block.name = (IRText){.start = "entry", .length = 5};

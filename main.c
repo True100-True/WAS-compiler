@@ -1,7 +1,18 @@
+/*
+Created by TheDev
+
+You may use, modify, copy, distribute, and sell this software.
+This software is dedicated to the public domain under CC0 1.0.
+Attribution is appreciated but not required.
+
+WAS!? Compiler
+*/
+
 #define _POSIX_C_SOURCE 200809L
 #include <stdbool.h>
 #include <stdio.h>
 #include <stddef.h>
+#include <string.h>
 #include <time.h>
 
 #include "global/file.h"
@@ -16,17 +27,67 @@
 static GlobalFile ledger;
 GlobalFile *g_file = &ledger;
 
-// shout out to https://gist.github.com/JBlond/2fea43a3049b38287e5e9cefc87b2124 for ansii
-void input_line() {
-    char buffer[256];
-    while (true) {
-        printf("%c[%dm>>> %c[%dm", 0x1B, 34, 0x1B, 0);
-        fgets(buffer, 256, stdin);
-        Parser p;
-
-        buffer[0] = '\0';
+static int compile_line(const char *line) {
+    int ret = updt_session(g_file, (char*)line);
+    if (ret != 0) {
+        fprintf(stderr, "Failed to update memfile.");
+        return 1;
     }
-    exit(0);
+    Parser parser;
+    AstNode *ast = parse(&parser);
+    if (ast == NULL) {
+        fprintf(stderr, "failed to parse input\n");
+        printf("Dump:\n%s\n", g_file->source_file);
+        return 1;
+    }
+
+    if (!analyze(ast)) {
+        fprintf(stderr, "failed to analyze input\n");
+        printf("Dump:\n%s\n", g_file->source_file);
+        return 1;
+    }
+
+    IRProgram *program = generate_ir(ast);
+    if (program == NULL)
+        return 1;
+
+    bool written = flush_ir(program, "out.bin");
+    kill_program(program);
+    free(program);
+    if (!written)
+        return 1;
+    return 0;
+}
+
+// REPL type command manager
+static void input_line(void) {
+    printf("WAS!? language v0.1\n");
+    printf("Public domain software. Learn more \e]8;;https://unlicense.org/\e[4;37mhere\e[0m\e]8;;\a.\n");
+    init_session(g_file);
+    char buffer[4096];
+    while (true) {
+        printf("\e[%dm>>> \e[%dm", 34, 0);
+        fflush(stdout);
+        if (fgets(buffer, sizeof buffer, stdin) == NULL)
+            break;
+        if (strchr(buffer, '\n') == NULL && !feof(stdin)) {
+            int c;
+            while ((c = getchar()) != '\n' && c != EOF) {}
+            fprintf(stderr, "input line is too long\n");
+            continue;
+        }
+        size_t length = strcspn(buffer, "\r\n");
+        buffer[length] = '\0';
+        if (strcmp(buffer, "") == 0 ||
+            strcmp(buffer, "exit") == 0)
+            break;
+        if (strcmp(buffer, "dump") == 0) {
+            printf("%s\n", g_file->source_file);
+            continue;
+        }
+        if (compile_line(buffer) != 0)
+            fprintf(stderr, "could not compile input\n");
+    }
 }
 
 static double elapsed_ms(struct timespec start,
@@ -36,10 +97,23 @@ static double elapsed_ms(struct timespec start,
 }
 
 int main(int argc, char *argv[]) {
-    if (argc == 1) {input_line();}
-    if (argc < 2) {
-        printf("Syntax: was.bin [file.was]\n");
+    if (argc == 1) {
+        input_line();
+        free(g_file->source_file);
+        return 0;
+    }
+    if (argc != 2 && argc != 4) {
+        fprintf(stderr, "Syntax: was.bin <file.was> [-o <bytecode-file>]\n");
         return 1;
+    }
+
+    const char *bytecode_name = "out.bin";
+    if (argc == 4) {
+        if (strcmp(argv[2], "-o") != 0 || argv[3][0] == '\0') {
+            fprintf(stderr, "Syntax: was.bin <file.was> [-o <bytecode-file>]\n");
+            return 1;
+        }
+        bytecode_name = argv[3];
     }
 
     char* file_name = argv[1];
@@ -61,10 +135,19 @@ int main(int argc, char *argv[]) {
         AstNode* ast_root = parse(&p);
         clock_gettime(CLOCK_MONOTONIC, &ast_runtime);
         
-        analyze(ast_root);
+        if (ast_root == NULL || !analyze(ast_root)) {
+            fprintf(stderr, "Compilation stopped during parsing or analysis.\n");
+            free(g_file->source_file);
+            return 1;
+        }
         clock_gettime(CLOCK_MONOTONIC, &analyze_runtime);
         
         ret_bytecode = generate_ir(ast_root);
+        if (ret_bytecode == NULL) {
+            fprintf(stderr, "Compilation stopped during IR generation.\n");
+            free(g_file->source_file);
+            return 1;
+        }
         clock_gettime(CLOCK_MONOTONIC, &ir_runtime);
 
         
@@ -83,10 +166,16 @@ int main(int argc, char *argv[]) {
         );
         #endif
     }
+    if (status == 1)
+        return 1;
 
     clock_gettime(CLOCK_MONOTONIC, &bytecode_runtime);
-    if (ret_bytecode != NULL)
-        flush_ir(ret_bytecode, "out.bin");
+    if (ret_bytecode != NULL) {
+        if (!flush_ir(ret_bytecode, (char *)bytecode_name))
+            return 1;
+        kill_program(ret_bytecode);
+        free(ret_bytecode);
+    }
     
     clock_gettime(CLOCK_MONOTONIC, &end);
 
@@ -94,6 +183,8 @@ int main(int argc, char *argv[]) {
         (end.tv_sec - start.tv_sec) * 1000.0 +
         (end.tv_nsec - start.tv_nsec) / 1e6;
     printf("runtime = %.5f ms\n", rtt_ms);
+
+    free(g_file->source_file);
 
     return 0;
 }

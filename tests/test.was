@@ -1,0 +1,92 @@
+IMPORTS [
+    "stdio.so"
+    "math.so"
+]
+
+ALIAS io = "stdio.so";
+
+# Exercise parameters, local variables, arithmetic, and return values.
+fun (int) add(int left, int right) {
+    int total = left + right;
+    total = total + 1;
+    return 0;
+}
+
+fun (int) constant() {
+    return 7;
+}
+
+fun (void) show(str message) {
+    io::print(message);
+}
+
+fun (int) main() {
+    int first = 2 + 3 * 4;
+    int second = (first - 2) / 3;
+    int negative = -second;
+    
+    float fraction = 1.5 + 2.25 * 2.0;
+    float inverse = -fraction;
+    
+    bool enabled = true;
+    bool disabled = false;
+    
+    str message = "compiler feature coverage";
+
+    int call_result = add(first, second);
+    int constant_result = constant();
+    show(message);
+    
+    io::print("hello from test.was");
+    math::abs(negative);
+
+    if (first == 14) {
+        io::print("equal");
+    } else {
+        io::print("not equal");
+    }
+    if (first != second) {
+        io::print("not equal operator");
+    }
+    if (first > second) {
+        io::print("greater than");
+    }
+    if (first >= second) {
+        io::print("greater or equal");
+    }
+    if (second < first) {
+        io::print("less than");
+    }
+    if (second <= first) {
+        io::print("less or equal");
+    }
+
+    if (enabled) {
+        if (disabled) {
+            io::print("unexpected nested branch");
+        } else if (constant_result == 7) {
+            io::print("nested else-if");
+        } else {
+            io::print("nested else");
+        }
+    }
+
+    int counter = 0;
+    while (counter < 4) {
+        counter++;
+        if (counter == 3) {
+            break;
+        }
+    }
+    while (counter > 0) {
+        counter--;
+    }
+
+    int product = second * 3;
+    int quotient = product / 2;
+    int difference = quotient - 1;
+    difference = +difference;
+    fraction = fraction / 2.0;
+
+    return 0;
+}

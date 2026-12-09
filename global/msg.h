@@ -17,7 +17,7 @@ typedef struct MSG {
 } MSG;
 
 //\u001b[31mRed\u001b[39m
-static void raise_error(MSG err) {
+static void raise_error(MSG err, int ret) {
     if (err.message == NULL)
         return;
     char buffer1[256];
@@ -25,7 +25,8 @@ static void raise_error(MSG err) {
                 err.line, err.column, err.source_file, err.message);
     printf("%s\n'%s'\n", buffer1, err.source_line);
     printf("%*s^\n", (int)err.column, "");
-    exit(1);
+    if (ret)
+        exit(1);
 }
 
 //\u001b[32mgreen\u001b[39m

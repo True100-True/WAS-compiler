@@ -1,4 +1,0 @@
-int a = 0;
-fun (int) main () {
-    print();
-}

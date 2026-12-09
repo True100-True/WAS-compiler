@@ -29,7 +29,7 @@ static int init_arr(w_array *arr) {
 }
 
 static int append_word(w_array *arr, const char* key, const char *string) {
-    if (arr == NULL || string == NULL) {
+    if (arr == NULL || key == NULL || string == NULL) {
         return 1;
     }
 
@@ -47,20 +47,18 @@ static int append_word(w_array *arr, const char* key, const char *string) {
     }
 
     size_t length = strlen(string);
+    size_t key_length = strlen(key);
     char *copy = (char*)malloc(length + 1);
-    if (copy == NULL) {
+    char *key_copy = (char*)malloc(key_length + 1);
+    if (copy == NULL || key_copy == NULL) {
         fprintf(stderr, "Failed to allocate word string\n");
-        return 1;
-    }
-
-    length = strlen(string);
-    char *key_copy = (char*)malloc(length + 1);
-    if (key_copy == NULL) {
-        fprintf(stderr, "Failed to allocate word string\n");
+        free(copy);
+        free(key_copy);
         return 1;
     }
 
     memcpy(copy, string, length + 1);
+    memcpy(key_copy, key, key_length + 1);
     arr->words[arr->count].string = copy;
     arr->words[arr->count].key = key_copy;
     arr->count++;

@@ -2,6 +2,7 @@
 #define FILE_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -108,6 +109,8 @@ static char *get_line(const char *source, size_t line) {
 
 /* next files takes form GlobalFile 'queries' next file (1 - err, 0 - success, 2 - query empty) */
 static int next_file(GlobalFile *to_file) {
+    if (to_file->file == false)
+        return 0;
     if (to_file == NULL || to_file->query == NULL)
         return 1;
     if (to_file->left == 0)
@@ -127,8 +130,6 @@ static int next_file(GlobalFile *to_file) {
 
     return 0;
 }
-
-
 /* initializes globalfile variables */
 static void init_file(GlobalFile *to_file, char *files[], size_t count_files) {
     if (to_file == NULL)
@@ -144,7 +145,35 @@ static void init_file(GlobalFile *to_file, char *files[], size_t count_files) {
     to_file->file = true;
 }
 
-/* Initializes globalfile to act as a file (for JIT compilation) */
+/* allows to insert new parts of current program into the REPL / JIT system */
+static int updt_session(GlobalFile *to_file, char* to_insert) {
+    if (to_file == NULL || to_insert == NULL)
+        return 1;
+    if (to_file->file == true)
+        return 1;
+    
+    const char *src = to_file->source_file ? to_file->source_file : "";
+    size_t size_of_file = to_file->source_file ? to_file->source_len : 0;
+    size_t size_of_insert = strlen(to_insert);
+    /* REPL input strips its trailing newline. Keep entries separated. */
+    size_t separator = size_of_file > 0 && src[size_of_file - 1] != '\n';
+    if (size_of_file > SIZE_MAX - size_of_insert ||
+        size_of_file + size_of_insert > SIZE_MAX - separator - 1)
+        return 1;
+    size_t new_size = size_of_file + separator + size_of_insert;
+    char* temp_src = (char*)realloc(to_file->source_file, new_size + 1);
+    if (temp_src == NULL)
+        return 1;
+    if (separator)
+        temp_src[size_of_file++] = '\n';
+    memcpy(temp_src + size_of_file, to_insert, size_of_insert);
+    temp_src[new_size] = '\0';
+    to_file->source_file = temp_src;
+    to_file->source_len = new_size;
+    return 0;
+}
+
+/* Initializes globalfile to act as a file (for JIT compilation, RELP, etc. (the non C stuff)) */
 static void init_session(GlobalFile *to_file) {
     if (to_file == NULL)
         return;

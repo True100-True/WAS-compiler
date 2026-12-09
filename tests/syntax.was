@@ -18,7 +18,7 @@ fun (int) main () {
     # void z = 0; # void can not store values
     # void z = 1;
     
-    int a = 2; int g = 5;
+    int a = 2; 
     str b = "b";
     float pi = 3.141;
     bool g = true;
@@ -59,8 +59,6 @@ fun (int) main () {
     ##
 
     test("2. Hello, World!");
-
-    float a = 6.969;
 
     stdio::end(0);
 }

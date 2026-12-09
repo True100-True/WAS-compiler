@@ -48,7 +48,7 @@ static void fail(AstNode* at, char* message) {
         .line = at->token.line,
         .source_line = get_line(g_file->source_file, at->token.line)
     };
-    raise_error(warn);
+    raise_error(warn, 1);
 }
 
 static void expect(AstNode* node, AstType expected_kind, char* failmsg) {
@@ -153,6 +153,7 @@ static size_t qualified_namespace_length(const AstNode *node) {
 static Scope global_scope_storage;
 Scope *global_scope = &global_scope_storage;
 static w_array all_imports = {0};
+static size_t analysis_loop_depth = 0;
 
 static w_array aliases = {0};
 bool proceed_alias(AstNode* node) {
@@ -1087,26 +1088,43 @@ bool proceed_imports(AstNode* node) {
     size_t imports_count = 0;
     get_node_children(node, &imports, &imports_count);
     
-    // O(n^2^all_imports.count) ahh yeaaahhh
-    for (size_t i = 0; i < imports_count; i++) {
-        const char* current = get_value(imports[i]);
-        for (size_t j = 0; j < i; j++) {
-            const char* previous = get_value(imports[j]);
-            //printf("%s == %s ? \n", current, previous);
-            if (strcmp(current, previous) == 0) {
-                warn(imports[i], "duplicated import (removing)");
-                remove_child(node, imports[i]);
-            }
+    for (size_t i = 0; i < imports_count;) {
+        AstNode *current_node = imports[i];
+        const char *current = get_value(current_node);
+        if (current == NULL) {
+            fail(current_node, "invalid import");
+            return false;
         }
-        for (size_t j = 0; j < all_imports.count; j++) {
-            const char* previous = get_value(imports[j]);
-            //printf("%s == %s ? \n", current, previous);
-            if (strcmp(current, previous) == 0) {
-                warn(imports[i], "duplicated import (removing)");
-                remove_child(node, imports[i]);
-            }
+
+        bool duplicate = false;
+        for (size_t j = 0; j < i; ++j) {
+            char *previous = (char *)get_value(imports[j]);
+            if (previous != NULL && strcmp(current, previous) == 0)
+                duplicate = true;
+            free(previous);
+            if (duplicate)
+                break;
         }
-        append_word(&all_imports, "", current);
+        for (size_t j = 0; !duplicate && j < all_imports.count; ++j) {
+            if (strcmp(current, all_imports.words[j].string) == 0)
+                duplicate = true;
+        }
+
+        if (duplicate) {
+            warn(current_node, "duplicated import (removing)");
+            remove_child(node, current_node);
+            --imports_count;
+            free((void *)current);
+            continue;
+        }
+
+        if (append_word(&all_imports, "", current) != 0) {
+            free((void *)current);
+            fail(current_node, "failed adding import");
+            return false;
+        }
+        free((void *)current);
+        ++i;
     }
 
     return true;
@@ -1175,23 +1193,44 @@ bool proceed_variable(AstNode* node, Scope* scope) {
     if (node == NULL || node->kind != AST_VARIABLE)
         return false;
     
-    for (int i = 0; i > scope->count; i++) {
-        AstNode* current = get_child(scope->nodes[i], AST_IDENTIFIER);
-        if (
-        strcmp(get_value(current), get_value(get_child(node, AST_IDENTIFIER))) == 0 ||
-        strcmp(get_value(current), get_value(get_child(node, AST_ARGUMENT))) == 0) {
-            fail(current, "variable already defined");
+    AstNode *identifier = get_child(node, AST_IDENTIFIER);
+    if (identifier == NULL)
+        fail(node, "variable has no identifier");
+    char *name = (char *)get_value(identifier);
+    if (name == NULL)
+        fail(node, "not enough memory");
+
+    for (size_t i = 0; i < scope->count; ++i) {
+        AstNode *binding = scope->nodes[i];
+        AstNode *existing = NULL;
+        if (binding->kind == AST_VARIABLE)
+            existing = get_child(binding, AST_IDENTIFIER);
+        else if (binding->kind == AST_ARGUMENT)
+            existing = binding;
+        char *existing_name = (char *)get_value(existing);
+        bool matches = existing_name != NULL && strcmp(name, existing_name) == 0;
+        free(existing_name);
+        if (matches) {
+            free(name);
+            fail(identifier, "variable already defined");
             return false;
         }
     }
 
-    for (int i = 0; i > global_scope->count; i++) {
-        AstNode* current = get_child(scope->nodes[i], AST_IDENTIFIER);
-        if (strcmp(get_value(current), get_value(get_child(node, AST_IDENTIFIER))) == 0) {
-            fail(current, "variable already defined"); // TODO: "variable already defined, here: ..."
+    for (size_t i = 0; i < global_scope->count; ++i) {
+        AstNode *binding = global_scope->nodes[i];
+        AstNode *existing = binding->kind == AST_VARIABLE
+            ? get_child(binding, AST_IDENTIFIER) : NULL;
+        char *existing_name = (char *)get_value(existing);
+        bool matches = existing_name != NULL && strcmp(name, existing_name) == 0;
+        free(existing_name);
+        if (matches) {
+            free(name);
+            fail(identifier, "variable already defined");
             return false;
         }
     }
+    free(name);
 
     append_scope(scope, node);
 
@@ -1327,16 +1366,33 @@ bool climb_tree(AstNode* root, Scope* g_scope) {
                     fail(child, "invalid return.");
                 break;
             case AST_BREAK:
-                warn(child, "these are only supported inside loops (removing)");
-                remove_child(root, child);
+                if (analysis_loop_depth == 0) {
+                    warn(child, "break is only allowed inside loops (removing)");
+                    remove_child(root, child);
+                }
                 break;
             case AST_EXPRESSION_STATEMENT:
                 if (!proceed_math(child, &l_scope))
                     fail(child, "not capable of parsing expression");
                 break;
             case AST_WHILE:
+                ++analysis_loop_depth;
+                climb_tree(child, &l_scope);
+                --analysis_loop_depth;
                 break;
             case AST_IF:
+                climb_tree(child, &l_scope);
+                break;
+            case AST_BLOCK:
+                climb_tree(child, &l_scope);
+                break;
+            case AST_BINARY:
+            case AST_ASSIGNMENT:
+            case AST_UNARY:
+            case AST_CALL:
+            case AST_QUALIFIED_NAME:
+                if (!proceed_math(child, &l_scope))
+                    fail(child, "not capable of parsing expression");
                 break;
             
             default:
@@ -1374,6 +1430,7 @@ bool analyze(AstNode* AST) {
     init_arr(&all_imports);
     init_arr(&aliases);
     init_scope(global_scope);
+    analysis_loop_depth = 0;
     if (!climb_tree(AST, global_scope))
         return false;
     return rewrite_aliases(AST);

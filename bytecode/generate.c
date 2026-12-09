@@ -282,6 +282,9 @@ fail:
     return 0;
 }
 int copy_text(unsigned char *dst, size_t dst_size, IRText text) {
+    if (dst == NULL || (text.start == NULL && text.length != 0) ||
+        text.length == SIZE_MAX)
+        return 1;
     if (dst_size < text.length + 1)
         return 1;
     memcpy(dst, text.start, text.length);
@@ -290,6 +293,9 @@ int copy_text(unsigned char *dst, size_t dst_size, IRText text) {
 }
 
 bool flush_ir(IRProgram *prog, char* ofile_name) {
+    if (prog == NULL || ofile_name == NULL)
+        return false;
+
     FILE* file = fopen(ofile_name, "wb");
     if (file == NULL) {
         fprintf(stderr, "Failed to open file: %s\n", ofile_name);
@@ -298,34 +304,84 @@ bool flush_ir(IRProgram *prog, char* ofile_name) {
 
     // Write Magic stuff
     const unsigned char magic[] = { 0x75,'W','A','S',(unsigned char)VERSION};
-    fwrite(magic,1,sizeof magic, file);
+    if (fwrite(magic, 1, sizeof magic, file) != sizeof magic)
+        goto fail;
 
     //printf("parsing: blocks=%zu, prog=%p\n", prog->count, (void*)prog->blocks);
 
     for (size_t i = 0; i < prog->count; i++) {
         IRBlock block = prog->blocks[i];
+        if (block.id > UINT8_MAX) {
+            fprintf(stderr, "Block ID does not fit in bytecode format\n");
+            goto fail;
+        }
         const unsigned char block_magic[] = {'B', 'L', block.id};
-        fwrite(block_magic,1,sizeof block_magic,file);
+        if (fwrite(block_magic, 1, sizeof block_magic, file) != sizeof block_magic)
+            goto fail;
 
         unsigned char block_name_buf[256];
-        if (copy_text(block_name_buf, 256, block.name)) {    
-            break;
+        if (copy_text(block_name_buf, 256, block.name)) {
+            fprintf(stderr, "Block name is too long for bytecode format\n");
+            goto fail;
         }
         for (unsigned char* c = block_name_buf;*c != '\0';c++) {
-            fwrite(c,1,sizeof(unsigned char),file);
+            if (fwrite(c, 1, sizeof(unsigned char), file) != sizeof(unsigned char))
+                goto fail;
         }
-        fwrite("\0",1,sizeof(unsigned char), file);
+        if (fwrite("\0", 1, sizeof(unsigned char), file) != sizeof(unsigned char))
+            goto fail;
         for (size_t j = 0; j < block.instruction_count; j++) {
-            unsigned char* instr_buf = malloc(256*sizeof(unsigned char));
             IRInstruction instr = block.instructions[j];
+            IROperand operands[] = {instr.dst, instr.rhs, instr.lhs};
+            size_t capacity = 5; /* Four-byte length and one-byte opcode. */
+            for (size_t k = 0; k < sizeof operands / sizeof operands[0]; ++k) {
+                size_t operand_size;
+                switch (operands[k].kind) {
+                case IR_OPERAND_NONE: operand_size = 1; break;
+                case IR_OPERAND_VALUE:
+                case IR_OPERAND_BLOCK: operand_size = 5; break;
+                case IR_OPERAND_IMMEDIATE:
+                case IR_OPERAND_FLOAT: operand_size = 9; break;
+                case IR_OPERAND_STRING:
+                case IR_OPERAND_SYMBOL:
+                    if (operands[k].as.text.length > UINT32_MAX ||
+                        operands[k].as.text.length > SIZE_MAX - 5)
+                        goto fail;
+                    operand_size = 5 + operands[k].as.text.length;
+                    break;
+                default:
+                    goto fail;
+                }
+                size_t limit = (size_t)UINT32_MAX + 4;
+                if (capacity > limit || operand_size > limit - capacity)
+                    goto fail;
+                capacity += operand_size;
+            }
+            unsigned char* instr_buf = malloc(capacity);
+            if (instr_buf == NULL)
+                goto fail;
             size_t instr_size = 0;
-            dump_instr(&instr, instr_buf,256*sizeof(unsigned char), &instr_size);
-            fwrite(instr_buf, 1, instr_size, file);
+            int dumped = dump_instr(&instr, instr_buf, capacity, &instr_size);
+            if (!dumped || fwrite(instr_buf, 1, instr_size, file) != instr_size) {
+                free(instr_buf);
+                goto fail;
+            }
             free(instr_buf);
         }
-        fwrite("\0\0",1,sizeof(unsigned char)*2, file);
+        if (fwrite("\0\0", 1, sizeof(unsigned char)*2, file) !=
+            sizeof(unsigned char)*2)
+            goto fail;
     }
     const unsigned char end[] = {0x75, 'E', 'N', 'D', 0x75};
-    fwrite(end, 1, sizeof end, file);
+    if (fwrite(end, 1, sizeof end, file) != sizeof end) {
+        fclose(file);
+        return false;
+    }
+    if (fclose(file) != 0)
+        return false;
     return true;
+
+fail:
+    fclose(file);
+    return false;
 }
