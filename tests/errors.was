@@ -1,0 +1,39 @@
+IMPORTS [ "/usr/lib/libm.so" ]
+
+ALIAS math = "/usr/lib/libm.so";
+
+fun (int) main() {
+    float i = 0.25;
+    float j = 0.25;
+    float A = 0.25;
+    float B = 0.25;
+
+    float si = math::sin(i);
+    float ci = math::cos(i);
+    float sj = math::sin(j);
+    float cj = math::cos(j);
+    float sA = math::sin(A);
+    float cA = math::cos(A);
+    float sB = math::sin(B);
+    float cB = math::cos(B);
+
+    float h = cj + 2.0;
+    float t = si * h * cA - sj * sA;
+    float depth = si * h * sA + sj * cA + 5.0;
+    float reciprocal = 1.0 / depth;;
+
+    int y = 40 + 30 * (5 / 2);
+    int x = 40 + 30 * reciprocal * (ci * h * cB - t * sB);
+}
+
+##
+
+This example will throw error:
+25:5:tests/errors.was: ERROR: invalid expression
+'    int x = 40 + 30 * reciprocal * (ci * h * cB - t * sB);'
+     ^
+
+TODO: better error message
+REASON: expression evaluates variable to float, so expects float instead of int 
+
+##

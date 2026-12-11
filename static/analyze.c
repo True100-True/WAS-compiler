@@ -1386,6 +1386,9 @@ bool climb_tree(AstNode* root, Scope* g_scope) {
             case AST_BLOCK:
                 climb_tree(child, &l_scope);
                 break;
+
+            case AST_IDENTIFIER:
+            case AST_LITERAL:
             case AST_BINARY:
             case AST_ASSIGNMENT:
             case AST_UNARY:

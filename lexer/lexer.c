@@ -227,6 +227,7 @@ const char *token_name(TokenType type) {
     case TOKEN_MINUS_MINUS: return "MINUS_MINUS";
     case TOKEN_LINE_COMMENT: return "LINE_COMMENT";
     case TOKEN_BLOCK_COMMENT: return "BLOCK_COMMENT";
+    case TOKEN_RETURN: return "RETURN";
     }
     return "UNKNOWN";
 }
