@@ -23,13 +23,13 @@ Supports ONLY System V ABI's (Linux, UNIX-like)
 * Runtime, std, etc. are in seperate repo (sort of like libc stuff)
 
 #### TODO path
-[X] a version
-[ ] Remove AI 
-[ ] Emulator for bytecode
-[ ] Cleaner bytecode to nasm translation 
-[ ] Better REPL 
-[ ] JIT 
-[ ] Documentation 
+- [X] a version
+- [ ] Remove AI 
+- [ ] Emulator for bytecode
+- [ ] Cleaner bytecode to nasm translation 
+- [ ] Better REPL 
+- [ ] JIT 
+- [ ] Documentation 
 
 ### Run Guide
 Clone project and go to copied dir
